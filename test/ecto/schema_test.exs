@@ -761,6 +761,55 @@ defmodule Ecto.SchemaTest do
                  end
   end
 
+  test "fail when an autogenerating type would be ignored because it resolves to an ID type" do
+    # Parameterized type (à la Uniq.UUID) forced to :binary_id via a type option:
+    # its own autogenerate/1 would be silently bypassed in favour of the adapter.
+    assert_raise ArgumentError,
+                 ~r/field :id is set to autogenerate with ParameterizedAutogenerate, but ParameterizedAutogenerate resolves to the :binary_id type.*silently ignored/s,
+                 fn ->
+                   defmodule ParameterizedAutogenerateIgnored do
+                     use Ecto.Schema
+
+                     @primary_key {:id, ParameterizedAutogenerate,
+                                   type: :binary_id, autogenerate: true}
+                     schema "hello" do
+                     end
+                   end
+                 end
+
+    # Plain custom type that defines autogenerate/0 but reports a :binary_id base type.
+    assert_raise ArgumentError,
+                 ~r/field :id is set to autogenerate with AutogenerateBinaryId, but AutogenerateBinaryId resolves to the :binary_id type.*silently ignored/s,
+                 fn ->
+                   defmodule CustomAutogenerateIgnored do
+                     use Ecto.Schema
+
+                     @primary_key {:id, AutogenerateBinaryId, autogenerate: true}
+                     schema "hello" do
+                     end
+                   end
+                 end
+  end
+
+  test "autogenerating type that resolves to a non-ID type uses its own autogenerate" do
+    defmodule ParameterizedAutogenerateOk do
+      use Ecto.Schema
+
+      # No `type:` option, so ParameterizedAutogenerate resolves to :binary (not an
+      # ID type) and its own autogenerate/1 is used instead of the adapter.
+      @primary_key {:id, ParameterizedAutogenerate, autogenerate: true}
+      schema "hello" do
+      end
+    end
+
+    assert ParameterizedAutogenerateOk.__schema__(:autogenerate_id) == nil
+
+    assert [{[:id], {ParameterizedAutogenerate, :autogenerate, [params]}}] =
+             ParameterizedAutogenerateOk.__schema__(:autogenerate)
+
+    assert is_map(params)
+  end
+
   test "inline embed defined without schema" do
     # embeds_one
     message = ~r"`embeds_one/3` expects `schema` to be a module name, but received \[do:"

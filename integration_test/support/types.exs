@@ -51,3 +51,30 @@ defmodule ParameterizedPrefixedString do
   def dump(data, _, %{prefix: _prefix}), do: {:ok, data |> String.split("-") |> List.last()}
   def embed_as(_, _), do: :dump
 end
+
+# A custom type that defines its own autogenerate/0 but reports a :binary_id base type.
+# Such a type would have its autogenerate callback silently ignored if used with
+# `autogenerate: true`, because Ecto generates :binary_id keys through the adapter.
+defmodule AutogenerateBinaryId do
+  use Ecto.Type
+  def type(), do: :binary_id
+  def cast(string), do: {:ok, string}
+  def load(string), do: {:ok, string}
+  def dump(string), do: {:ok, string}
+  def autogenerate(), do: "00000000-0000-0000-0000-000000000000"
+end
+
+# A parameterized type that defines its own autogenerate/1 and, like Uniq.UUID,
+# resolves to :binary (a non-ID type) by default but to :binary_id when a
+# `type: :binary_id` option is given. The latter is the footgun: the type's own
+# autogenerate would be silently bypassed in favour of adapter generation.
+defmodule ParameterizedAutogenerate do
+  use Ecto.ParameterizedType
+  def init(opts), do: Enum.into(opts, %{})
+  def type(%{type: type}), do: type
+  def type(_), do: :binary
+  def cast(data, _), do: {:ok, data}
+  def load(data, _, _), do: {:ok, data}
+  def dump(data, _, _), do: {:ok, data}
+  def autogenerate(_), do: "11111111-1111-1111-1111-111111111111"
+end
